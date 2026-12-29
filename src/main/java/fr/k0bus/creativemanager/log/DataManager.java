@@ -4,10 +4,10 @@ import fr.k0bus.creativemanager.CreativeManager;
 import java.io.File;
 import java.io.IOException;
 import java.sql.*;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -31,26 +31,33 @@ public class DataManager {
   }
 
   public BlockLog getBlockFrom(Location location) {
-    return blockLogHashMap.get(location);
+    synchronized (blockLogHashMap) {
+      return blockLogHashMap.get(location);
+    }
   }
 
   public void moveBlock(Location from, Location to) {
-    if (blockLogHashMap.containsKey(from)) {
-      BlockLog blockLog = blockLogHashMap.get(from);
+    synchronized (blockLogHashMap) {
+      BlockLog blockLog = blockLogHashMap.remove(from);
+      if (blockLog == null) return;
       blockLog.setLocation(to);
       blockLogHashMap.put(to, blockLog);
-      blockLogHashMap.remove(from);
     }
   }
 
   public void removeBlock(Location location) {
-    BlockLog blockLog = blockLogHashMap.get(location);
-    Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> delete(blockLog));
-    blockLogHashMap.remove(location);
+    BlockLog blockLog;
+    synchronized (blockLogHashMap) {
+      blockLog = blockLogHashMap.remove(location);
+    }
+    if (blockLog != null)
+      Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> delete(blockLog));
   }
 
   public void addBlock(BlockLog log) {
-    blockLogHashMap.put(log.getLocation(), log);
+    synchronized (blockLogHashMap) {
+      blockLogHashMap.put(log.getLocation(), log);
+    }
   }
 
   public void saveAsync() {
@@ -59,16 +66,20 @@ public class DataManager {
 
   public void save() {
     int n = 0;
-    ConcurrentHashMap<Location, BlockLog> cloned = new ConcurrentHashMap<>(blockLogHashMap);
-    for (Map.Entry<Location, BlockLog> val : cloned.entrySet()) {
-      if (val.getValue().isSaved()) continue;
-      saveAsync(val.getValue());
+    // Only copy references under the map lock. Never block game events on SQL.
+    List<BlockLog> snapshot;
+    synchronized (blockLogHashMap) {
+      snapshot = new ArrayList<>(blockLogHashMap.values());
+    }
+    for (BlockLog log : snapshot) {
+      if (log.isSaved()) continue;
+      saveAsync(log);
       n++;
     }
     if (n > 0) plugin.getLog().log("&2Log saved to database ! &7[" + n + "]");
   }
 
-  public void delete(BlockLog log) {
+  public synchronized void delete(BlockLog log) {
     if (log != null)
       try {
         PreparedStatement ps = conn.prepareStatement("DELETE FROM block_log WHERE uuid=?");
@@ -80,8 +91,14 @@ public class DataManager {
       }
   }
 
-  public void saveAsync(BlockLog log) {
-    if (log.getLocation().getWorld() == null) {
+  public synchronized void saveAsync(BlockLog log) {
+    // Serialize writes with delete so a stale snapshot cannot resurrect a removed block.
+    Location location;
+    synchronized (blockLogHashMap) {
+      location = log.getLocation();
+      if (blockLogHashMap.get(location) != log) return;
+    }
+    if (location.getWorld() == null) {
       delete(log);
       return;
     }
@@ -91,14 +108,15 @@ public class DataManager {
           conn.prepareStatement(
               "REPLACE INTO block_log (uuid,world,x,y, z, player) VALUES(?,?,?,?,?,?)");
       ps.setString(1, log.getUuid().toString());
-      ps.setString(2, log.getLocation().getWorld().getName());
-      ps.setInt(3, log.getLocation().getBlockX());
-      ps.setInt(4, log.getLocation().getBlockY());
-      ps.setInt(5, log.getLocation().getBlockZ());
+      ps.setString(2, location.getWorld().getName());
+      ps.setInt(3, location.getBlockX());
+      ps.setInt(4, location.getBlockY());
+      ps.setInt(5, location.getBlockZ());
       ps.setString(6, log.getPlayer().getUniqueId().toString());
       ps.executeUpdate();
-      if (blockLogHashMap.containsKey(log.getLocation()))
-        blockLogHashMap.get(log.getLocation()).setSaved(true);
+      synchronized (blockLogHashMap) {
+        if (blockLogHashMap.get(location) == log) log.setSaved(true);
+      }
     } catch (SQLException ex) {
       Bukkit.getLogger().log(Level.SEVERE, ex.toString());
     } finally {
@@ -169,7 +187,7 @@ public class DataManager {
         UUID uuid = UUID.fromString(rs.getString("uuid"));
         BlockLog loaded = new BlockLog(location, player, uuid);
         loaded.setSaved(true);
-        blockLogHashMap.put(location, loaded);
+        addBlock(loaded);
       }
       ps.close();
       rs.close();
@@ -194,7 +212,7 @@ public class DataManager {
         UUID uuid = UUID.fromString(rs.getString("uuid"));
         BlockLog loaded = new BlockLog(location, player, uuid);
         loaded.setSaved(true);
-        blockLogHashMap.put(location, loaded);
+        addBlock(loaded);
       }
       ps.close();
       rs.close();
@@ -203,6 +221,7 @@ public class DataManager {
     }
   }
 
+  /** Live map. Synchronize on the returned map when accessing it directly. */
   public HashMap<Location, BlockLog> getBlockLogHashMap() {
     return blockLogHashMap;
   }

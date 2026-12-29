@@ -10,7 +10,7 @@ public class BlockLog {
   private Location location;
   private final UUID uuid;
   private final OfflinePlayer player;
-  private boolean saved;
+  private volatile boolean saved;
 
   public BlockLog(Block block, OfflinePlayer player) {
     this.location = block.getLocation();
