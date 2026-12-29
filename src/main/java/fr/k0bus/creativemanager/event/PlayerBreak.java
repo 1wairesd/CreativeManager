@@ -10,7 +10,6 @@ import fr.k0bus.k0buscore.utils.StringUtils;
 import java.util.HashMap;
 import java.util.List;
 import org.bukkit.GameMode;
-import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -77,34 +76,33 @@ public class PlayerBreak implements Listener {
 
   @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
   public void checkLog(BlockBreakEvent e) {
-    List<Block> blocks = BlockUtils.getBlockStructure(e.getBlock());
-    for (Block block : blocks) {
-      Player p = e.getPlayer();
-      if (!p.getGameMode().equals(GameMode.CREATIVE)) {
-        if (!p.hasPermission("creativemanager.bypass.break-creative")) {
-          BlockLog blockLog = plugin.getDataManager().getBlockFrom(block.getLocation());
-          if (blockLog != null) {
-            if (blockLog.isCreative()) {
-              e.setCancelled(true);
-              return;
-            }
-          }
-        }
-        if (p.hasPermission("creativemanager.bypass.log")) return;
-        if (!CreativeManager.getSettings().getProtection(Protections.LOOT)) return;
-        BlockLog blockLog = plugin.getDataManager().getBlockFrom(block.getLocation());
-        if (blockLog != null) {
-          if (blockLog.isCreative()) {
-            block.setType(Material.AIR);
-            plugin.getDataManager().removeBlock(blockLog.getLocation());
-            e.setCancelled(true);
-          }
-        }
-      } else {
-        BlockLog blockLog = plugin.getDataManager().getBlockFrom(block.getLocation());
-        if (blockLog != null) {
-          plugin.getDataManager().removeBlock(blockLog.getLocation());
-        }
+    Player player = e.getPlayer();
+    if (player.getGameMode() == GameMode.CREATIVE) return;
+    for (Block block : BlockUtils.getBlockStructure(e.getBlock())) {
+      BlockLog log = plugin.getDataManager().getBlockFrom(block.getLocation());
+      if (log == null || !log.isCreative()) continue;
+
+      if (CreativeManager.getSettings().getProtection(Protections.BREAK)
+          && !player.hasPermission("creativemanager.bypass.break-creative")) {
+        e.setCancelled(true);
+        return;
+      }
+
+      if (CreativeManager.getSettings().getProtection(Protections.LOOT)
+          && !player.hasPermission("creativemanager.bypass.log")) {
+        e.setDropItems(false);
+        e.setExpToDrop(0);
+      }
+      return;
+    }
+  }
+
+  // Keep the log if another protection plugin cancels the break.
+  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+  public void removeBrokenLogs(BlockBreakEvent e) {
+    for (Block block : BlockUtils.getBlockStructure(e.getBlock())) {
+      if (plugin.getDataManager().getBlockFrom(block.getLocation()) != null) {
+        plugin.getDataManager().removeBlock(block.getLocation());
       }
     }
   }

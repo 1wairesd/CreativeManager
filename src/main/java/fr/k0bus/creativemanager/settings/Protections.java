@@ -22,6 +22,11 @@ public enum Protections {
   PVP("pvp", Material.DIAMOND_SWORD, "Disable PVP for Creative", "PVP"),
   PVE("pve", Material.BONE, "Disable PVE for Creative", "PVE"),
   LORE("lore", Material.NAME_TAG, "Add lore to Creative Items", "Lore"),
+  BREAK(
+      "break",
+      Material.BARRIER,
+      "Prevent breaking blocks placed in creative mode",
+      "Break creative blocks"),
   LOOT("loot", Material.NAME_TAG, "Deny looting from Creative placed block", "Lootable"),
   SPAWN_BUILD("spawn-build", Material.PUMPKIN, "Deny spawn monster with build", "Spawn Build"),
   THROW("throw", Material.ARROW, "Deny throw projectile", "Throw"),

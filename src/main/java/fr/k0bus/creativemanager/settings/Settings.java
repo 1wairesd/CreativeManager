@@ -23,6 +23,9 @@ public class Settings extends Configuration {
    * @return the protection.
    */
   public boolean getProtection(Protections protections) {
+    // Preserve the original break restriction for existing installations.
+    if (protections == Protections.BREAK)
+      return getConfiguration().getBoolean("protections.break", true);
     return getConfiguration().getBoolean("protections." + protections.getName());
   }
 

@@ -19,6 +19,8 @@ protections:
   pvp: false #Bypass : creativemanager.bypass.hit.player
   pve: false #Bypass : creativemanager.bypass.hit.monster
   lore: true # Bypass : creativemanager.bypass.lore
+  # Set break to false and keep loot enabled to allow removal without drops or XP.
+  break: true # Bypass: creativemanager.bypass.break-creative
   loot: true
   spawn-build: true
   throw: true
