@@ -85,6 +85,8 @@ public class DataManager {
       delete(log);
       return;
     }
+    // Ownerless records are not creative blocks and cannot satisfy the NOT NULL player column.
+    if (!log.isCreative()) return;
     PreparedStatement ps = null;
     try {
       ps =

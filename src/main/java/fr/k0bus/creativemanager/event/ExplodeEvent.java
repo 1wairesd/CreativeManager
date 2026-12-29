@@ -60,9 +60,8 @@ public class ExplodeEvent implements Listener {
   public void onFallBlock(EntityChangeBlockEvent event) {
     BlockLog blockLog = plugin.getDataManager().getBlockFrom(event.getBlock().getLocation());
     if (blockLog != null) {
-      UUID uuid = blockLog.getPlayer().getUniqueId();
-      if (event.getEntity() instanceof FallingBlock fallingBlock) {
-        register(fallingBlock, uuid);
+      if (event.getEntity() instanceof FallingBlock fallingBlock && blockLog.isCreative()) {
+        register(fallingBlock, blockLog.getPlayer().getUniqueId());
         fallingBlock.setDropItem(false);
       }
       if (event.getTo().equals(Material.AIR)) {
@@ -77,9 +76,10 @@ public class ExplodeEvent implements Listener {
         && !event.getTo().equals(Material.AIR)) {
       UUID uuid = findPlayer(fallingBlock);
       if (uuid == null) return;
-      if (!event.getTo().equals(Material.AIR)) {
-        plugin.getDataManager().addBlock(new BlockLog(event.getBlock(), Bukkit.getPlayer(uuid)));
-      }
+      // The placer may have logged out while the block was falling.
+      plugin
+          .getDataManager()
+          .addBlock(new BlockLog(event.getBlock(), Bukkit.getOfflinePlayer(uuid)));
     }
   }
 
